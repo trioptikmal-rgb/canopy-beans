@@ -14,6 +14,7 @@ import { ProductDetailModal } from './components/ProductDetailModal';
 import { BrandValuesSection } from './components/BrandValuesSection';
 import { FindUsSection } from './components/FindUsSection';
 import { NewsletterSection } from './components/NewsletterSection';
+import { DisqusForum } from './components/DisqusForum';
 import { Footer } from './components/Footer';
 import { CartDrawer } from './components/CartDrawer';
 import { CoffeeQuizModal } from './components/CoffeeQuizModal';
@@ -164,6 +165,9 @@ export default function App() {
             addToast('Subscribed!', `Welcome to Canopy & Bean, ${email}`)
           }
         />
+
+        {/* 7. Community Discussion Forum (Disqus) */}
+        <DisqusForum />
 
       </main>
 
