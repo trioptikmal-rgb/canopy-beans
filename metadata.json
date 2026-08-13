@@ -1,0 +1,6 @@
+{
+  "name": "Canopy & Bean",
+  "description": "Specialty Coffee Roasters in Singapore — ethically sourced, meticulously roasted coffee beans, subscriptions, and brew guides.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
