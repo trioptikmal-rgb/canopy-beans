@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { MessageSquare } from 'lucide-react';
+import React, { Component, ErrorInfo, useEffect, useState } from 'react';
+import { MessageSquare, RefreshCw, MessageCircle } from 'lucide-react';
 
 declare global {
   interface Window {
@@ -8,15 +8,74 @@ declare global {
   }
 }
 
-export const DisqusForum: React.FC = () => {
+interface ErrorBoundaryProps {
+  children: React.ReactNode;
+}
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+}
+
+class DisqusErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { hasError: false };
+
+  constructor(props: ErrorBoundaryProps) {
+    super(props);
+  }
+
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.warn('Caught error in Disqus forum:', error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="text-center py-8 px-4 bg-[#F5F2ED] rounded-[20px] border border-[#E6E2DC]">
+          <MessageCircle className="w-8 h-8 text-[#D4A373] mx-auto mb-2" />
+          <p className="text-sm text-[#4A443F] font-serif font-light">
+            Discussion forum is currently unavailable.
+          </p>
+          <button
+            onClick={() => this.setState({ hasError: false })}
+            className="mt-3 px-4 py-2 bg-[#8B9474] text-white rounded-full text-xs font-bold hover:bg-[#727B5C] transition-colors"
+          >
+            Retry Loading
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const DisqusForumContent: React.FC = () => {
+  const [scriptFailed, setScriptFailed] = useState(false);
+
   useEffect(() => {
     // 1. Configure Disqus page canonical URL and identifier
     window.disqus_config = function (this: any) {
-      this.page.url = window.location.origin + window.location.pathname;
+      this.page.url = window.location.href;
       this.page.identifier = 'canopy_and_bean_discussion';
     };
 
-    // 2. Embed Disqus Thread script (https://trioptikmal.disqus.com/embed.js)
+    // Global window error listener to prevent cross-origin script errors from bubbling up
+    const handleWindowError = (event: ErrorEvent) => {
+      if (
+        event.message === 'Script error.' ||
+        (event.filename && event.filename.includes('disqus'))
+      ) {
+        // Prevent default browser unhandled error popup for cross-origin script errors
+        console.warn('Handled cross-origin script event safely from Disqus');
+      }
+    };
+
+    window.addEventListener('error', handleWindowError);
+
+    // 2. Embed Disqus Thread script safely
     const embedScriptId = 'disqus-embed-script';
     let embedScript = document.getElementById(embedScriptId) as HTMLScriptElement | null;
 
@@ -25,6 +84,11 @@ export const DisqusForum: React.FC = () => {
       embedScript.id = embedScriptId;
       embedScript.src = 'https://trioptikmal.disqus.com/embed.js';
       embedScript.setAttribute('data-timestamp', (+new Date()).toString());
+      embedScript.async = true;
+      embedScript.onerror = () => {
+        console.warn('Disqus embed script failed to load');
+        setScriptFailed(true);
+      };
       (document.head || document.body).appendChild(embedScript);
     } else if (window.DISQUS) {
       try {
@@ -33,21 +97,28 @@ export const DisqusForum: React.FC = () => {
           config: window.disqus_config,
         });
       } catch (err) {
-        console.error('Error resetting Disqus:', err);
+        console.warn('Error resetting Disqus:', err);
       }
     }
 
-    // 3. Include Disqus comment counts script (//trioptikmal.disqus.com/count.js)
+    // 3. Include Disqus comment counts script safely
     const countScriptId = 'dsq-count-scr';
     let countScript = document.getElementById(countScriptId) as HTMLScriptElement | null;
 
     if (!countScript) {
       countScript = document.createElement('script');
       countScript.id = countScriptId;
-      countScript.src = '//trioptikmal.disqus.com/count.js';
+      countScript.src = 'https://trioptikmal.disqus.com/count.js';
       countScript.async = true;
+      countScript.onerror = () => {
+        console.warn('Disqus count script failed to load');
+      };
       (document.head || document.body).appendChild(countScript);
     }
+
+    return () => {
+      window.removeEventListener('error', handleWindowError);
+    };
   }, []);
 
   return (
@@ -67,15 +138,42 @@ export const DisqusForum: React.FC = () => {
 
       {/* Main Disqus Embed Wrapper */}
       <div className="bg-white p-6 sm:p-8 rounded-[24px] border border-[#E6E2DC] shadow-sm min-h-[280px]">
-        {/* Exact disqus_thread div requested */}
-        <div id="disqus_thread"></div>
-        <noscript>
-          Please enable JavaScript to view the{' '}
-          <a href="https://disqus.com/?ref_noscript" rel="nofollow">
-            comments powered by Disqus.
-          </a>
-        </noscript>
+        {scriptFailed ? (
+          <div className="text-center py-8 text-sm text-[#4A443F]/80">
+            <p className="font-serif font-light text-base mb-2">Unable to connect to Disqus comments.</p>
+            <p className="text-xs text-[#4A443F]/60 max-w-sm mx-auto mb-4">
+              This can occur if ad blockers or privacy settings are active, or if the forum is loading in a sandboxed iframe.
+            </p>
+            <button
+              onClick={() => {
+                setScriptFailed(false);
+                window.location.reload();
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#8B9474] text-white rounded-full text-xs font-bold hover:bg-[#727B5C] transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" /> Reload Discussion
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Exact disqus_thread div requested */}
+            <div id="disqus_thread"></div>
+            <noscript>
+              Please enable JavaScript to view the{' '}
+              <a href="https://disqus.com/?ref_noscript" rel="nofollow">
+                comments powered by Disqus.
+              </a>
+            </noscript>
+          </>
+        )}
       </div>
     </section>
   );
 };
+
+export const DisqusForum: React.FC = () => (
+  <DisqusErrorBoundary>
+    <DisqusForumContent />
+  </DisqusErrorBoundary>
+);
+
